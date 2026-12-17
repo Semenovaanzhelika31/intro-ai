@@ -5,7 +5,7 @@ def get_ai_response(user_message, history):
     history.append({"role": "user", "content": user_message})
     
     payload = {
-        "model": "llama3.2",
+        "model": "llama3.2:1b",
         "messages": history,
         "stream": False
     }
