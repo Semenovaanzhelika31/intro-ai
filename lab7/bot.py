@@ -1,4 +1,5 @@
 ﻿import os
+import asyncio
 from telegram import Update
 from telegram.ext import ApplicationBuilder, ContextTypes, CommandHandler, MessageHandler, filters
 from dotenv import load_dotenv
@@ -20,7 +21,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         user_histories[user_id] = []
 
     await update.message.reply_text("Думаю...")
-    reply = get_ai_response(user_text, user_histories[user_id])
+    reply = await asyncio.to_thread(get_ai_response, user_text, user_histories[user_id])
     await update.message.reply_text(reply)
 
 if __name__ == '__main__':
@@ -33,8 +34,8 @@ if __name__ == '__main__':
                .connect_timeout(30)
                .read_timeout(30)
                .build())
-        
+
         app.add_handler(CommandHandler("start", start))
         app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
-        
+
         app.run_polling()

@@ -1,0 +1,113 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Интеллектуальный помощник — Lab 5</title>
+    <style>
+        body { font-family: sans-serif; max-width: 600px; margin: 40px auto; padding: 0 16px; }
+        #chat { border: 1px solid #ccc; padding: 12px; height: 300px; overflow-y: auto; margin-bottom: 10px; background: #fafafa; }
+        .msg { margin: 8px 0; padding: 8px; border-radius: 6px; }
+        .user { background: #e3f2fd; text-align: right; }
+        .bot { background: #eee; }
+        .error { background: #ffebee; color: red; }
+        .settings { margin: 8px 0; font-size: 14px; }
+        .settings input[type=number] { width: 80px; }
+        textarea { width: 100%; padding: 8px; box-sizing: border-box; }
+        button { padding: 10px 20px; margin-top: 8px; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <h2>Интеллектуальный помощник (YandexGPT)</h2>
+    <div id="chat"></div>
+
+    <!-- Настройки модели (продвинутый уровень) -->
+    <div class="settings">
+        Температура: <input type="range" id="temperature" min="0" max="1" step="0.1" value="0.6">
+        <span id="tempValue">0.6</span>
+        &nbsp; Макс. длина ответа (токенов): <input type="number" id="maxTokens" min="50" max="2000" value="500">
+    </div>
+
+    <textarea id="question" rows="3" placeholder="Введите вопрос..."></textarea>
+    <button id="sendBtn">Отправить</button>
+    <button id="clearBtn">Очистить историю</button>
+
+    <script>
+        const chatEl = document.getElementById('chat');
+        const questionEl = document.getElementById('question');
+        const sendBtn = document.getElementById('sendBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const tempEl = document.getElementById('temperature');
+        const tempValueEl = document.getElementById('tempValue');
+        const maxTokensEl = document.getElementById('maxTokens');
+
+        // История чата в формате YandexGPT: {role, text}
+        let history = [];
+
+        // Сохранение истории в браузере, чтобы она не пропадала при обновлении страницы
+        function saveHistory() {
+            try { localStorage.setItem('chatHistory', JSON.stringify(history)); } catch (e) {}
+        }
+        function loadHistory() {
+            try { history = JSON.parse(localStorage.getItem('chatHistory')) || []; } catch (e) { history = []; }
+            history.forEach(m => appendMessage(m.role, m.text));
+        }
+
+        function appendMessage(role, text, isError = false) {
+            const div = document.createElement('div');
+            div.className = 'msg ' + (isError ? 'error' : (role === 'user' ? 'user' : 'bot'));
+            div.textContent = text;
+            chatEl.appendChild(div);
+            chatEl.scrollTop = chatEl.scrollHeight;
+        }
+
+        async function sendMessage() {
+            const question = questionEl.value.trim();
+            if (!question) return;
+
+            sendBtn.disabled = true;
+            questionEl.value = '';
+            appendMessage('user', question);
+            history.push({ role: 'user', text: question });
+
+            try {
+                // Запрос идёт на наш Flask-сервер (/ask), а он уже обращается к YandexGPT.
+                // Так секретный ключ API остаётся на сервере и не попадает в браузер.
+                const response = await fetch('/ask', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        messages: history,
+                        temperature: parseFloat(tempEl.value),
+                        max_tokens: parseInt(maxTokensEl.value)
+                    })
+                });
+
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || 'HTTP ' + response.status);
+
+                appendMessage('bot', data.answer);
+                history.push({ role: 'assistant', text: data.answer });
+                saveHistory();
+
+            } catch (err) {
+                // Обработка ошибок: сервер или API недоступны
+                appendMessage('bot', 'Ошибка: ' + err.message, true);
+                history.pop();  // убираем вопрос, на который не получили ответ
+            } finally {
+                sendBtn.disabled = false;
+                questionEl.focus();
+            }
+        }
+
+        tempEl.addEventListener('input', () => { tempValueEl.textContent = tempEl.value; });
+        sendBtn.addEventListener('click', sendMessage);
+        clearBtn.addEventListener('click', () => {
+            history = [];
+            saveHistory();
+            chatEl.innerHTML = '';
+        });
+
+        loadHistory();
+    </script>
+</body>
+</html>
